@@ -1,57 +1,76 @@
-import React, { useEffect, useState } from 'react';
-import logo from './logo.svg';
-import './App.css';
-import axios from 'axios';
+import React, { useEffect, useState } from "react";
 
 function App() {
-  const [data, setData] = useState<any[]>([]);
-
-  const getData = async () => {
-    try {
-      const response = await axios.get("http://localhost:8080/WeatherForecast");
-      console.log(response.data);
-      setData(response.data);
-    } catch (error) {
-      console.error('Error fetching data:', error);
-    }
-  };
+  const [ws, setWs] = useState<WebSocket | null>(null);
+  const [messages, setMessages] = useState<any[]>([]);
+  const [username, setUsername] = useState("");
+  const [message, setMessage] = useState("");
 
   useEffect(() => {
-    getData();
+    const socket = new WebSocket("ws://localhost:5028/ws");
+    setWs(socket);
+
+    socket.onopen = () => console.log("Connected to chat server");
+
+    socket.onmessage = (event) => {
+      const msg = JSON.parse(event.data);
+      setMessages((prev) => [...prev, msg]);
+    };
+
+    socket.onclose = () => console.log("Disconnected");
+
+    return () => socket.close();
   }, []);
 
-  return (
-    <div className="App">
-      <header className="App-header">
-        <p>
-          Weather Forecast Data from Backend:
-        </p>
+  const sendMessage = () => {
+    if (!ws || ws.readyState !== WebSocket.OPEN) return;
 
-        {/* Weather UI Section */}
-        <div style={{ width: "80%", marginTop: 20 }}>
-          {data.length > 0 ? (
-            data.map((item, index) => (
-              <div 
-                key={index}
-                style={{
-                  background: "#ffffff22",
-                  padding: "16px",
-                  marginBottom: "12px",
-                  borderRadius: "10px",
-                  textAlign: "left"
-                }}
-              >
-                <p><strong>Date:</strong> {item.date}</p>
-                <p><strong>Temperature (C):</strong> {item.temperatureC}</p>
-                <p><strong>Temperature (F):</strong> {item.temperatureF}</p>
-                <p><strong>Summary:</strong> {item.summary}</p>
-              </div>
-            ))
-          ) : (
-            <p>Loading weather data...</p>
-          )}
-        </div>
-      </header>
+    const msgObject = { user: username, message: message };
+
+    ws.send(JSON.stringify(msgObject));
+    setMessage("");
+  };
+
+  return (
+    <div style={{ padding: 20 }}>
+      <h2>🔵 Real-Time Chat App (WebSockets)</h2>
+
+      <input
+        placeholder="Your name"
+        value={username}
+        onChange={(e) => setUsername(e.target.value)}
+        style={{ padding: 8, width: "200px", marginRight: 10 }}
+      />
+
+      <div
+        style={{
+          marginTop: 20,
+          padding: 10,
+          height: 300,
+          width: "70%",
+          border: "1px solid #ccc",
+          overflowY: "scroll",
+        }}
+      >
+        {messages.map((m, i) => (
+          <div key={i}>
+            <strong>{m.user}: </strong> {m.message}
+          </div>
+        ))}
+      </div>
+
+      <div style={{ marginTop: 20 }}>
+        <input
+          placeholder="Type message..."
+          value={message}
+          onChange={(e) => setMessage(e.target.value)}
+          style={{ padding: 8, width: "300px", marginRight: 10 }}
+        />
+
+        <button onClick={sendMessage} style={{ padding: "8px 16px" }}>
+          Send
+        </button>
+      </div>
     </div>
   );
 }

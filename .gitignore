@@ -1,1 +1,5 @@
 appsettings*.json
+bin/
+.vs/
+.vs/WebApplication1/
+obj/
