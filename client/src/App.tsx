@@ -1,33 +1,70 @@
 import React, { useEffect, useState } from "react";
 
+// Define message shape
+interface ChatMessage {
+  user: string;
+  message: string;
+}
+
 function App() {
   const [ws, setWs] = useState<WebSocket | null>(null);
-  const [messages, setMessages] = useState<any[]>([]);
+  const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [username, setUsername] = useState("");
   const [message, setMessage] = useState("");
 
   useEffect(() => {
+    console.log("🟡 Attempting to connect WebSocket...");
+
     const socket = new WebSocket("ws://localhost:5028/ws");
-    setWs(socket);
 
-    socket.onopen = () => console.log("Connected to chat server");
-
-    socket.onmessage = (event) => {
-      const msg = JSON.parse(event.data);
-      setMessages((prev) => [...prev, msg]);
+    socket.onopen = () => {
+      console.log("🟢 WebSocket CONNECTED");
     };
 
-    socket.onclose = () => console.log("Disconnected");
+    socket.onerror = (err) => {
+      console.log("❌ WebSocket ERROR:", err);
+    };
 
-    return () => socket.close();
+    socket.onmessage = (event: MessageEvent) => {
+      console.log("📩 Server sent message:", event.data);
+
+      try {
+        const msg: ChatMessage = JSON.parse(event.data);
+        console.log("📥 Parsed message:", msg);
+
+        setMessages((prev) => [...prev, msg]);
+      } catch (error) {
+        console.log("❌ Error parsing message:", error);
+      }
+    };
+
+    socket.onclose = () => {
+      console.log("🔴 WebSocket DISCONNECTED");
+    };
+
+    setWs(socket);
+
+    // cleanup on unmount
+    return () => {
+      console.log("⚫ Closing WebSocket from frontend");
+      socket.close();
+    };
   }, []);
 
   const sendMessage = () => {
-    if (!ws || ws.readyState !== WebSocket.OPEN) return;
+    if (!ws || ws.readyState !== WebSocket.OPEN) {
+      console.log("❌ Cannot send message: WebSocket not connected");
+      return;
+    }
 
-    const msgObject = { user: username, message: message };
+    const msg: ChatMessage = {
+      user: username,
+      message: message,
+    };
 
-    ws.send(JSON.stringify(msgObject));
+    console.log("📤 Sending message:", msg);
+
+    ws.send(JSON.stringify(msg));
     setMessage("");
   };
 
@@ -35,6 +72,7 @@ function App() {
     <div style={{ padding: 20 }}>
       <h2>🔵 Real-Time Chat App (WebSockets)</h2>
 
+      {/* Username */}
       <input
         placeholder="Your name"
         value={username}
@@ -42,6 +80,7 @@ function App() {
         style={{ padding: 8, width: "200px", marginRight: 10 }}
       />
 
+      {/* Chat Window */}
       <div
         style={{
           marginTop: 20,
@@ -59,6 +98,7 @@ function App() {
         ))}
       </div>
 
+      {/* Message Input */}
       <div style={{ marginTop: 20 }}>
         <input
           placeholder="Type message..."

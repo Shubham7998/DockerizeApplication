@@ -4,7 +4,6 @@ using System.Text.Json;
 
 var builder = WebApplication.CreateBuilder(args);
 
-// Add services
 builder.Services.AddControllers();
 builder.Services.AddCors(options =>
 {
@@ -30,18 +29,12 @@ if (app.Environment.IsDevelopment())
 
 app.UseWebSockets();
 app.UseCors("AllowReactApp");
-
-app.UseAuthorization();
 app.MapControllers();
 
 
-// ==============================
-//   🟢 WEBSOCKET CHAT SERVER
-// ==============================
+var clients = new Dictionary<Guid, WebSocket>();
 
-var clients = new List<WebSocket>(); // Store all connected clients
-
-app.Map("/ws", async (HttpContext context) =>
+app.Map("/ws", async context =>
 {
     if (!context.WebSockets.IsWebSocketRequest)
     {
@@ -50,38 +43,51 @@ app.Map("/ws", async (HttpContext context) =>
     }
 
     var ws = await context.WebSockets.AcceptWebSocketAsync();
-    clients.Add(ws);
 
-    Console.WriteLine("Client connected. Total clients: " + clients.Count);
+    var clientId = Guid.NewGuid();
+    clients[clientId] = ws;
 
-    var buffer = new byte[1024 * 4];
+    Console.WriteLine("====================================");
+    Console.WriteLine($"🟢 CLIENT CONNECTED: {clientId}");
+    Console.WriteLine($"🌐 Total connected: {clients.Count}");
+    Console.WriteLine("====================================");
+
+    var buffer = new byte[4096];
 
     while (ws.State == WebSocketState.Open)
     {
-        var result = await ws.ReceiveAsync(new ArraySegment<byte>(buffer), CancellationToken.None);
+        var result = await ws.ReceiveAsync(buffer, CancellationToken.None);
 
         if (result.MessageType == WebSocketMessageType.Close)
         {
-            clients.Remove(ws);
-            Console.WriteLine("Client disconnected. Total clients: " + clients.Count);
-            await ws.CloseAsync(WebSocketCloseStatus.NormalClosure, "", CancellationToken.None);
+            Console.WriteLine($"🔴 CLIENT DISCONNECTED: {clientId}");
+            clients.Remove(clientId);
+            Console.WriteLine($"🌐 Remaining clients: {clients.Count}");
+
+            await ws.CloseAsync(WebSocketCloseStatus.NormalClosure, "Client left", CancellationToken.None);
             break;
         }
 
-        // Convert message to string
-        var msgString = Encoding.UTF8.GetString(buffer, 0, result.Count);
+        var msgText = Encoding.UTF8.GetString(buffer, 0, result.Count);
 
-        Console.WriteLine("Received: " + msgString);
+        Console.WriteLine("------------------------------------");
+        Console.WriteLine($"📨 MESSAGE RECEIVED from {clientId}:");
+        Console.WriteLine(msgText);
+        Console.WriteLine("------------------------------------");
 
         // Broadcast to all clients
-        foreach (var client in clients.Where(c => c.State == WebSocketState.Open))
+        foreach (var otherClient in clients)
         {
-            await client.SendAsync(
-                Encoding.UTF8.GetBytes(msgString),
-                WebSocketMessageType.Text,
-                true,
-                CancellationToken.None
-            );
+            if (otherClient.Value.State == WebSocketState.Open)
+            {
+                Console.WriteLine($"📤 Sending message to {otherClient.Key}");
+                await otherClient.Value.SendAsync(
+                    Encoding.UTF8.GetBytes(msgText),
+                    WebSocketMessageType.Text,
+                    true,
+                    CancellationToken.None
+                );
+            }
         }
     }
 });
