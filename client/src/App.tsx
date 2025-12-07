@@ -15,7 +15,7 @@ function App() {
   useEffect(() => {
     console.log("🟡 Attempting to connect WebSocket...");
 
-    const socket = new WebSocket("ws://localhost:8080/ws");
+    const socket = new WebSocket("wss://localhost:8080/ws");
 
     socket.onopen = () => {
       console.log("🟢 WebSocket CONNECTED");

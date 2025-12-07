@@ -4,6 +4,12 @@ using System.Text.Json;
 
 var builder = WebApplication.CreateBuilder(args);
 
+// 🔐 Load HTTPS certificate settings from appsettings.json
+builder.WebHost.ConfigureKestrel(options =>
+{
+    options.Configure(builder.Configuration.GetSection("Kestrel"));
+});
+
 builder.Services.AddControllers();
 builder.Services.AddCors(options =>
 {

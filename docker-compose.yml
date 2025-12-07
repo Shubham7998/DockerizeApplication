@@ -8,6 +8,8 @@ services:
       - "8080:8080"
     networks:
       - mynet
+    volumes:
+      - ./localhost.pfx:/app/localhost.pfx:ro
 
   frontend:
     build: ./client
