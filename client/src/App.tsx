@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from "react";
+import { weatherAPI } from "./api/services";
 
 // Define message shape
 interface ChatMessage {
@@ -11,17 +12,22 @@ function App() {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [username, setUsername] = useState("");
   const [message, setMessage] = useState("");
+  const [forecasts, setForecasts] = useState<any[]>([]);
+  const [loading, setLoading] = useState(false);
 
   useEffect(() => {
     console.log("🟡 Attempting to connect WebSocket...");
 
-    const socket = new WebSocket("ws://localhost:8080/ws");
+    const socket = new WebSocket("ws://localhost:5028/ws");
 
     socket.onopen = () => {
+      localStorage.removeItem("internetStatus");
       console.log("🟢 WebSocket CONNECTED");
+      setWs(socket);
     };
 
     socket.onerror = (err) => {
+      localStorage.setItem("internetStatus", "offline");
       console.log("❌ WebSocket ERROR:", err);
     };
 
@@ -39,10 +45,10 @@ function App() {
     };
 
     socket.onclose = () => {
+      localStorage.setItem("internetStatus", "offline");
       console.log("🔴 WebSocket DISCONNECTED");
+      setWs(null);
     };
-
-    setWs(socket);
 
     // cleanup on unmount
     return () => {
@@ -51,9 +57,31 @@ function App() {
     };
   }, []);
 
+  // Fetch weather forecasts using axios interceptor
+  const fetchForecasts = async () => {
+    setLoading(true);
+    try {
+      const response = await weatherAPI.getForecasts();
+      setForecasts(response.data);
+      console.log("✅ Forecasts loaded:", response.data);
+    } catch (error) {
+      console.error("Error fetching forecasts:", error);
+    } finally {
+      setLoading(false);
+    }
+  };
+
   const sendMessage = () => {
+    if (!username.trim()) {
+      console.log("❌ Please enter a username");
+      return;
+    }
+    if (!message.trim()) {
+      console.log("❌ Please enter a message");
+      return;
+    }
     if (!ws || ws.readyState !== WebSocket.OPEN) {
-      console.log("❌ Cannot send message: WebSocket not connected");
+      console.log("❌ Cannot send message: WebSocket not connected. State:", ws?.readyState);
       return;
     }
 
@@ -110,6 +138,35 @@ function App() {
         <button onClick={sendMessage} style={{ padding: "8px 16px" }}>
           Send
         </button>
+      </div>
+
+      {/* Weather Forecasts Section */}
+      <div style={{ marginTop: 40, padding: 20, border: "1px solid #ddd" }}>
+        <h3>📅 Weather Forecasts (via Axios Interceptor)</h3>
+        <button onClick={fetchForecasts} style={{ padding: "8px 16px", marginBottom: 10 }}>
+          {loading ? "Loading..." : "Fetch Forecasts"}
+        </button>
+
+        {forecasts.length > 0 && (
+          <table style={{ width: "100%", borderCollapse: "collapse" }}>
+            <thead>
+              <tr style={{ borderBottom: "2px solid #ccc" }}>
+                <th style={{ textAlign: "left", padding: 8 }}>Date</th>
+                <th style={{ textAlign: "left", padding: 8 }}>Temp (°C)</th>
+                <th style={{ textAlign: "left", padding: 8 }}>Summary</th>
+              </tr>
+            </thead>
+            <tbody>
+              {forecasts.map((f, i) => (
+                <tr key={i} style={{ borderBottom: "1px solid #eee" }}>
+                  <td style={{ padding: 8 }}>{f.date}</td>
+                  <td style={{ padding: 8 }}>{f.temperatureC}</td>
+                  <td style={{ padding: 8 }}>{f.summary}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
       </div>
     </div>
   );
